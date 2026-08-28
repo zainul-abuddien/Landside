@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PARVAAH — AI-Based Landslide Early Warning System for NER</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Karla:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F2ECDD;
+    --paper-raised:#FBF7EE;
+    --paper-deep:#E8DCC0;
+    --line:#DED0AE;
+    --ink:#3A332B;
+    --ink-muted:#786C57;
+    --ink-faint:#A69878;
+    --moss:#8FB07E; --moss-text:#4F6B44;
+    --ochre:#E0AC4E; --ochre-text:#A6741F;
+    --clay:#D08256; --clay-text:#9C4C2C;
+    --brick:#C15C51; --brick-text:#7E2E27;
+    --active:#5C7A4E;
+    --font-display:'Fraunces',serif;
+    --font-body:'Karla',sans-serif;
+    --font-mono:'IBM Plex Mono',monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--font-body);
+    background-image:
+      repeating-linear-gradient(115deg, rgba(58,51,43,0.025) 0px, rgba(58,51,43,0.025) 1px, transparent 1px, transparent 34px),
+      repeating-linear-gradient(25deg, rgba(58,51,43,0.018) 0px, rgba(58,51,43,0.018) 1px, transparent 1px, transparent 46px);
+    min-height:100vh;
+  }
+  a{color:var(--active);}
+
+  /* ---------- Header ---------- */
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:22px 32px;border-bottom:1px solid var(--line);
+    flex-wrap:wrap;gap:12px;
+  }
+  .brand{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;}
+  .brand .mark{
+    font-family:var(--font-display);font-weight:700;font-size:24px;letter-spacing:0.01em;color:var(--ink);
+  }
+  .brand .mark span{color:var(--clay-text);}
+  .brand .sub{font-family:var(--font-body);font-size:13.5px;color:var(--ink-muted);font-style:italic;}
+  .tag{
+    font-family:var(--font-body);font-size:12px;color:var(--ink-muted);
+    border:1px solid var(--line);padding:6px 14px;border-radius:999px;background:var(--paper-raised);
+  }
+
+  /* ---------- Scenario control strip ---------- */
+  .controls{
+    display:flex;align-items:center;gap:16px;padding:16px 32px;
+    border-bottom:1px solid var(--line);background:var(--paper-raised);
+    flex-wrap:wrap;
+  }
+  .controls .label{
+    font-family:var(--font-body);font-size:13.5px;color:var(--ink);font-weight:600;
+  }
+  .switch-group{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--paper);}
+  .switch-btn{
+    font-family:var(--font-body);font-size:13.5px;padding:9px 18px;
+    background:transparent;border:none;color:var(--ink-muted);cursor:pointer;font-weight:600;
+    transition:background 0.15s,color 0.15s;
+  }
+  .switch-btn.active{background:var(--active);color:#FBF7EE;}
+  .switch-btn:hover:not(.active){background:var(--paper-deep);color:var(--ink);}
+  .controls .hint{font-size:13px;color:var(--ink-faint);font-style:italic;}
+
+  /* ---------- Main layout ---------- */
+  main{
+    display:grid;grid-template-columns:1.15fr 1fr;gap:20px;
+    padding:24px 32px;
+  }
+  @media (max-width:900px){ main{grid-template-columns:1fr;} }
+
+  .pane{
+    background:var(--paper-raised);border-radius:18px;padding:24px;
+    box-shadow:0 3px 18px rgba(58,51,43,0.08);border:1px solid var(--line);
+  }
+  .pane-header{
+    font-family:var(--font-body);font-size:14px;color:var(--ink);font-weight:700;
+    margin-bottom:14px;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .pane-header span:last-child{font-family:var(--font-mono);font-size:10.5px;color:var(--ink-faint);font-weight:400;letter-spacing:0.04em;}
+
+  #map{
+    height:480px;border:1px solid var(--line);border-radius:14px;
+    filter:sepia(0.08) saturate(1.05);
+  }
+  .map-legend{
+    display:flex;gap:16px;margin-top:14px;flex-wrap:wrap;align-items:center;
+    font-family:var(--font-body);font-size:12.5px;color:var(--ink-muted);
+  }
+  .map-legend .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:6px;position:relative;top:1px;}
+  #overviewBtn{
+    margin-left:auto;font-family:var(--font-body);font-size:12.5px;font-weight:600;color:var(--active);
+    background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;
+    transition:background 0.15s;
+  }
+  #overviewBtn:hover{background:var(--paper-deep);}
+
+  /* ---------- Dashboard ---------- */
+  .loc-title{font-family:var(--font-display);font-size:27px;font-weight:700;margin:0;color:var(--ink);}
+  .loc-sub{font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);margin-top:5px;}
+
+  .gauge-row{display:flex;align-items:center;gap:22px;margin:20px 0;}
+  .gauge-wrap{position:relative;width:190px;flex-shrink:0;}
+  .gauge-readout{position:absolute;top:100px;left:0;right:0;text-align:center;}
+  .gauge-score{font-family:var(--font-display);font-size:38px;font-weight:700;line-height:1;}
+  .gauge-outof{font-family:var(--font-body);font-size:11.5px;color:var(--ink-faint);}
+  .risk-pill{
+    display:inline-block;margin-top:9px;padding:5px 14px;border-radius:999px;
+    font-family:var(--font-body);font-size:12px;font-weight:700;letter-spacing:0.03em;
+  }
+  .gauge-caption{font-size:13.5px;color:var(--ink-muted);line-height:1.6;}
+
+  .readout-grid{
+    display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:20px 0;
+  }
+  .readout-card{
+    background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+  }
+  .readout-card .k{font-family:var(--font-body);font-size:11px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:0.05em;font-weight:600;}
+  .readout-card .v{font-family:var(--font-display);font-size:18px;margin-top:4px;color:var(--ink);font-weight:600;}
+
+  .factors{margin:22px 0;}
+  .factor-row{margin-bottom:14px;}
+  .factor-label{
+    display:flex;justify-content:space-between;font-size:13px;color:var(--ink-muted);margin-bottom:6px;
+  }
+  .factor-label .lvl{font-family:var(--font-body);font-size:11px;font-weight:700;letter-spacing:0.03em;}
+  .factor-bar{height:8px;background:var(--paper-deep);border-radius:999px;overflow:hidden;}
+  .factor-fill{height:100%;border-radius:999px;transition:width 0.35s ease;}
+
+  .warning-banner{
+    margin-top:20px;padding:16px 18px;border-radius:14px;
+    border:1px solid var(--brick-text);background:rgba(126,46,39,0.08);
+    display:none;
+  }
+  .warning-banner.show{display:block;}
+  .warning-banner .wtitle{
+    font-family:var(--font-body);font-weight:700;font-size:13px;letter-spacing:0.02em;
+    color:var(--brick-text);
+  }
+  .warning-banner p{margin:7px 0 0;font-size:13.5px;line-height:1.6;color:var(--ink);}
+  .warning-banner.high{border-color:var(--clay-text);background:rgba(156,76,44,0.08);}
+  .warning-banner.high .wtitle{color:var(--clay-text);}
+
+  footer{
+    padding:18px 32px;border-top:1px solid var(--line);
+    font-family:var(--font-body);font-size:12.5px;color:var(--ink-faint);
+    display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  }
+
+  .leaflet-popup-content-wrapper{background:var(--paper-raised);color:var(--ink);border-radius:10px;}
+  .leaflet-popup-tip{background:var(--paper-raised);}
+  .leaflet-popup-content{font-family:var(--font-body);font-size:13px;margin:10px 12px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark">AI-Based Landslide Predictor</div>
+    <div class="sub">Early warning for Northeast India</div>
+  </div>
+  <div class="tag">Prototype · SIH 2026 · sample data</div>
+</header>
+
+<div class="controls">
+  <span class="label">Try different weather</span>
+  <div class="switch-group">
+    <button class="switch-btn active" data-scenario="normal">Calm conditions</button>
+    <button class="switch-btn" data-scenario="heavy">Heavy rain</button>
+  </div>
+  <span class="hint">Switch between a calm day and heavy rain to see the risk score update instantly.</span>
+</div>
+
+<main>
+  <section class="pane">
+    <div class="pane-header"><span>Where we're watching</span><span id="mapScenarioTag">NORMAL</span></div>
+    <div id="map"></div>
+    <div class="map-legend">
+      <span><span class="dot" style="background:var(--moss)"></span>Low</span>
+      <span><span class="dot" style="background:var(--ochre)"></span>Moderate</span>
+      <span><span class="dot" style="background:var(--clay)"></span>High</span>
+      <span><span class="dot" style="background:var(--brick)"></span>Critical</span>
+      <button id="overviewBtn">Zoom out to see the whole region</button>
+    </div>
+  </section>
+
+  <section class="pane">
+    <div class="pane-header"><span>What's happening here</span><span id="reportTimestamp">—</span></div>
+
+    <h2 class="loc-title" id="locName">—</h2>
+    <div class="loc-sub" id="locCoords">—</div>
+
+    <div class="gauge-row">
+      <div class="gauge-wrap">
+        <svg id="gaugeSvg" viewBox="0 0 200 130" width="190" height="124"></svg>
+        <div class="gauge-readout">
+          <div class="gauge-score" id="scoreValue">—</div>
+          <div class="gauge-outof">/ 100</div>
+          <div class="risk-pill" id="riskPill">—</div>
+        </div>
+      </div>
+      <div class="gauge-caption">This score blends rainfall, soil moisture, slope and past landslide history for this area.</div>
+    </div>
+
+    <div class="readout-grid" id="readoutGrid"></div>
+
+    <div class="factors">
+      <div class="pane-header" style="margin-bottom:14px;">Why we think so</div>
+      <div id="factorRows"></div>
+    </div>
+
+    <div class="warning-banner" id="warningBanner">
+      <div class="wtitle">🚨 Early warning</div>
+      <p id="warningText"></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>This is a working prototype with sample numbers — not live sensor or weather data.</span>
+  <span>Team PARVAAH · Smart India Hackathon 2026 · SIH26001</span>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+/* ---------------- Data ---------------- */
+const LOCATIONS = [
+  { id:'sk', name:'Gangtok', state:'Sikkim', code:'SK', lat:27.3389, lon:88.6065, elevation:1650,
+    normal:{rainfall:58, soil:42, slope:31, historical:'MEDIUM'}, heavy:{rainfall:158, soil:81, slope:31, historical:'MEDIUM'} },
+  { id:'ar', name:'Itanagar', state:'Arunachal Pradesh', code:'AR', lat:27.0844, lon:93.6053, elevation:440,
+    normal:{rainfall:72, soil:48, slope:36, historical:'HIGH'}, heavy:{rainfall:190, soil:85, slope:36, historical:'HIGH'} },
+  { id:'ml', name:'Shillong', state:'Meghalaya', code:'ML', lat:25.5788, lon:91.8933, elevation:1525,
+    normal:{rainfall:44, soil:38, slope:22, historical:'LOW'}, heavy:{rainfall:150, soil:74, slope:22, historical:'LOW'} },
+  { id:'nl', name:'Kohima', state:'Nagaland', code:'NL', lat:25.6751, lon:94.1086, elevation:1444,
+    normal:{rainfall:50, soil:45, slope:33, historical:'MEDIUM'}, heavy:{rainfall:165, soil:79, slope:33, historical:'MEDIUM'} },
+  { id:'mn', name:'Imphal', state:'Manipur', code:'MN', lat:24.8170, lon:93.9368, elevation:786,
+    normal:{rainfall:40, soil:35, slope:28, historical:'MEDIUM'}, heavy:{rainfall:145, soil:72, slope:28, historical:'MEDIUM'} },
+  { id:'mz', name:'Aizawl', state:'Mizoram', code:'MZ', lat:23.7271, lon:92.7176, elevation:1132,
+    normal:{rainfall:46, soil:40, slope:37, historical:'MEDIUM'}, heavy:{rainfall:170, soil:80, slope:37, historical:'MEDIUM'} },
+  { id:'tr', name:'Agartala', state:'Tripura', code:'TR', lat:23.8315, lon:91.2868, elevation:42,
+    normal:{rainfall:35, soil:30, slope:12, historical:'LOW'}, heavy:{rainfall:120, soil:60, slope:12, historical:'LOW'} },
+  { id:'as', name:'Guwahati', state:'Assam', code:'AS', lat:26.1445, lon:91.7362, elevation:55,
+    normal:{rainfall:38, soil:32, slope:9, historical:'LOW'}, heavy:{rainfall:130, soil:66, slope:9, historical:'LOW'} },
+];
+
+const HIST_NORM = { LOW:0.2, MEDIUM:0.5, HIGH:0.85 };
+const WEIGHTS = { rainfall:0.35, soil:0.25, slope:0.25, historical:0.15 };
+
+/* text-safe (darker) tones for score text / pills / markers / banner */
+const RISK_COLORS = { LOW:'#4F6B44', MODERATE:'#A6741F', HIGH:'#9C4C2C', CRITICAL:'#7E2E27' };
+/* lighter tones for gauge bands / bar fills */
+const RISK_FILL = { LOW:'#8FB07E', MODERATE:'#E0AC4E', HIGH:'#D08256', CRITICAL:'#C15C51' };
+const LEVEL_FILL = { LOW: RISK_FILL.LOW, MEDIUM: RISK_FILL.MODERATE, HIGH: RISK_FILL.HIGH };
+const LEVEL_TEXT = { LOW: RISK_COLORS.LOW, MEDIUM: RISK_COLORS.MODERATE, HIGH: RISK_COLORS.HIGH };
+
+function classify(score){
+  if(score<=25) return 'LOW';
+  if(score<=50) return 'MODERATE';
+  if(score<=75) return 'HIGH';
+  return 'CRITICAL';
+}
+function levelOf(norm){
+  if(norm>=0.66) return 'HIGH';
+  if(norm>=0.33) return 'MEDIUM';
+  return 'LOW';
+}
+function computeRisk(vals){
+  const rN = Math.min(vals.rainfall/250,1);
+  const sN = Math.min(vals.soil/100,1);
+  const slN = Math.min(vals.slope/50,1);
+  const hN = HIST_NORM[vals.historical];
+  const weighted = rN*WEIGHTS.rainfall + sN*WEIGHTS.soil + slN*WEIGHTS.slope + hN*WEIGHTS.historical;
+  const score = Math.round(weighted*100);
+  return {
+    score, band: classify(score),
+    factors:[
+      {label:'Rainfall intensity', value:vals.rainfall+' mm', norm:rN, level:levelOf(rN)},
+      {label:'Soil moisture', value:vals.soil+'%', norm:sN, level:levelOf(sN)},
+      {label:'Slope angle', value:vals.slope+'°', norm:slN, level:levelOf(slN)},
+      {label:'Historical incidence', value:vals.historical, norm:hN, level:levelOf(hN)},
+    ]
+  };
+}
+
+/* ---------------- State ---------------- */
+let scenario = 'normal';
+let selectedId = LOCATIONS[0].id;
+let markers = {};
+
+/* ---------------- Map ---------------- */
+const CITY_ZOOM = 13;
+const OVERVIEW_CENTER = [25.6, 92.8];
+const OVERVIEW_ZOOM = 6;
+
+const map = L.map('map', { zoomControl:true, attributionControl:true })
+  .setView([LOCATIONS[0].lat, LOCATIONS[0].lon], CITY_ZOOM);
+const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution:'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+  maxZoom:17
+});
+const labelsLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:17, opacity:0.85
+});
+const fallbackLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'&copy; OpenStreetMap contributors',
+  maxZoom:18
+});
+
+// Real satellite imagery is the intended view. Some sandboxed previews block
+// third-party tile servers, so if enough satellite tiles fail to load, fall
+// back to a standard map automatically rather than showing a blank map.
+let satErrorCount = 0;
+let fellBack = false;
+satelliteLayer.on('tileerror', ()=>{
+  satErrorCount++;
+  if(satErrorCount >= 4 && !fellBack){
+    fellBack = true;
+    map.removeLayer(satelliteLayer);
+    map.removeLayer(labelsLayer);
+    fallbackLayer.addTo(map);
+  }
+});
+satelliteLayer.addTo(map);
+labelsLayer.addTo(map);
+
+function markerIcon(color){
+  return L.divIcon({
+    className:'',
+    html:`<div style="width:18px;height:18px;border-radius:50%;background:${color};border:2.5px solid #FBF7EE;box-shadow:0 0 0 1.5px rgba(58,51,43,0.4), 0 2px 6px rgba(58,51,43,0.35);"></div>`,
+    iconSize:[18,18], iconAnchor:[9,9]
+  });
+}
+
+LOCATIONS.forEach(loc=>{
+  const marker = L.marker([loc.lat, loc.lon], { icon: markerIcon('#A69878') }).addTo(map);
+  marker.bindTooltip(`${loc.name} (${loc.code})`, {direction:'top', offset:[0,-8]});
+  marker.on('click', ()=>selectLocation(loc.id));
+  markers[loc.id] = marker;
+});
+
+/* ---------------- Gauge (SVG) ---------------- */
+const GSVG = document.getElementById('gaugeSvg');
+function polar(cx,cy,r,angleDeg){
+  const a = angleDeg*Math.PI/180;
+  return { x: cx + r*Math.cos(a), y: cy - r*Math.sin(a) };
+}
+function arcPath(cx,cy,r,a1,a2){
+  const p1 = polar(cx,cy,r,a1), p2 = polar(cx,cy,r,a2);
+  return `M ${p1.x} ${p1.y} A ${r} ${r} 0 0 1 ${p2.x} ${p2.y}`;
+}
+function buildGaugeStatic(){
+  const cx=100, cy=100, r=78;
+  const bands = [
+    {a1:180,a2:135,color:RISK_FILL.LOW},
+    {a1:135,a2:90, color:RISK_FILL.MODERATE},
+    {a1:90, a2:45, color:RISK_FILL.HIGH},
+    {a1:45, a2:0,  color:RISK_FILL.CRITICAL},
+  ];
+  let svg = '';
+  bands.forEach(b=>{
+    svg += `<path d="${arcPath(cx,cy,r,b.a1,b.a2)}" stroke="${b.color}" stroke-width="10" fill="none" stroke-linecap="butt" opacity="0.95"/>`;
+  });
+  // tick marks at 0,25,50,75,100
+  [0,25,50,75,100].forEach(s=>{
+    const ang = 180 - 1.8*s;
+    const p1 = polar(cx,cy,r+8,ang), p2 = polar(cx,cy,r+2,ang);
+    svg += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#A69878" stroke-width="1.5"/>`;
+  });
+  svg += `<line id="needle" x1="100" y1="100" x2="22" y2="100" stroke="#3A332B" stroke-width="2.5" stroke-linecap="round" style="transform-origin:100px 100px;"/>`;
+  svg += `<circle cx="100" cy="100" r="5.5" fill="#FBF7EE" stroke="#3A332B" stroke-width="1.5"/>`;
+  GSVG.innerHTML = svg;
+}
+buildGaugeStatic();
+function setNeedle(score){
+  const angle = 180 - 1.8*score; // 180deg at score 0, 0deg at score 100
+  const needle = document.getElementById('needle');
+  needle.style.transform = `rotate(${-1*(angle-180)}deg)`;
+}
+
+/* ---------------- Render dashboard ---------------- */
+function friendlyFactorList(factors, level){
+  return factors.filter(f=>f.level===level).map(f=>f.label.toLowerCase());
+}
+function selectLocation(id){
+  selectedId = id;
+  const loc = LOCATIONS.find(l=>l.id===id);
+  map.flyTo([loc.lat, loc.lon], CITY_ZOOM, { duration: 0.9 });
+  render();
+}
+document.getElementById('overviewBtn').addEventListener('click', ()=>{
+  map.flyTo(OVERVIEW_CENTER, OVERVIEW_ZOOM, { duration: 0.9 });
+});
+function render(){
+  const loc = LOCATIONS.find(l=>l.id===selectedId);
+  const vals = loc[scenario];
+  const result = computeRisk(vals);
+  const color = RISK_COLORS[result.band];
+
+  // update markers
+  LOCATIONS.forEach(l=>{
+    const r = computeRisk(l[scenario]);
+    markers[l.id].setIcon(markerIcon(RISK_FILL[r.band]));
+  });
+  markers[selectedId].setZIndexOffset(1000);
+
+  document.getElementById('mapScenarioTag').textContent = scenario.toUpperCase();
+  document.getElementById('locName').textContent = `${loc.name}, ${loc.state}`;
+  document.getElementById('locCoords').textContent = `${loc.lat.toFixed(3)}°N, ${loc.lon.toFixed(3)}°E · ${loc.elevation} m elevation`;
+  document.getElementById('reportTimestamp').textContent = scenario === 'normal' ? 'Typical conditions' : 'During heavy rain';
+
+  document.getElementById('scoreValue').textContent = result.score;
+  document.getElementById('scoreValue').style.color = color;
+  const pill = document.getElementById('riskPill');
+  pill.textContent = result.band;
+  pill.style.background = color + '22';
+  pill.style.color = color;
+  pill.style.border = `1px solid ${color}`;
+
+  setNeedle(result.score);
+
+  // readout grid
+  const grid = document.getElementById('readoutGrid');
+  grid.innerHTML = `
+    <div class="readout-card"><div class="k">Rainfall</div><div class="v">${vals.rainfall} mm</div></div>
+    <div class="readout-card"><div class="k">Soil moisture</div><div class="v">${vals.soil}%</div></div>
+    <div class="readout-card"><div class="k">Slope angle</div><div class="v">${vals.slope}°</div></div>
+    <div class="readout-card"><div class="k">Historical risk</div><div class="v">${vals.historical}</div></div>
+  `;
+
+  // factor bars
+  const rows = document.getElementById('factorRows');
+  rows.innerHTML = result.factors.map(f=>`
+    <div class="factor-row">
+      <div class="factor-label"><span>${f.label} — ${f.value}</span><span class="lvl" style="color:${LEVEL_TEXT[f.level]}">${f.level}</span></div>
+      <div class="factor-bar"><div class="factor-fill" style="width:${Math.max(f.norm*100,4)}%; background:${LEVEL_FILL[f.level]}"></div></div>
+    </div>
+  `).join('');
+
+  // warning banner
+  const banner = document.getElementById('warningBanner');
+  const text = document.getElementById('warningText');
+  if(result.band === 'HIGH' || result.band === 'CRITICAL'){
+    banner.classList.add('show');
+    banner.classList.toggle('high', result.band==='HIGH');
+    banner.classList.toggle('critical', result.band==='CRITICAL');
+    const highFactors = friendlyFactorList(result.factors, 'HIGH');
+    const reason = highFactors.length ? highFactors.join(' and ') : 'multiple contributing factors';
+    text.textContent = `${result.band === 'CRITICAL' ? 'Critical' : 'High'} landslide risk detected in ${loc.name}, ${loc.state}. Elevated ${reason} are driving this score. Follow local authority instructions and avoid known slide-prone routes.`;
+  } else {
+    banner.classList.remove('show');
+  }
+}
+
+/* ---------------- Controls ---------------- */
+document.querySelectorAll('.switch-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.switch-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    scenario = btn.dataset.scenario;
+    render();
+  });
+});
+
+render();
+</script>
+</body>
+</html>
